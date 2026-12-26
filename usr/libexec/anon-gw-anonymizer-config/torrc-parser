@@ -88,7 +88,7 @@ function parser() {
                ## otherwise double the work at each level.
                if [ "${torrc_include_depth}" -ge 30 ]; then
                   if [ "${torrc_include_limit_reached}" = "0" ]; then
-                     stecho "ERROR: too many nested '%include' options in '${abs_path}'"
+                     NO_COLOR=1 stecho "ERROR: too many nested '%include' options in '${abs_path}'"
                   fi
                   torrc_include_limit_reached=1
                fi
@@ -121,35 +121,37 @@ function parser() {
          done < <(find "${abs_path}" -mindepth 1 -maxdepth 1 -print0 | sort -z -g)
          printf '%s\n' "===> Done parsing folder : ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
       else
-         stecho "ERROR: invalid file system object (fso) (abs_path): '${abs_path}'"
+         NO_COLOR=1 stecho "ERROR: invalid file system object (fso) (abs_path): '${abs_path}'"
       fi
    done
 }
 
 function parsing_order_verbose(){
    printf '%s\n' "The Tor configuration files are parsed in such order: "
-   stcat -- "${temp_verbose_torrc}"
+   NO_COLOR=1 stcat -- "${temp_verbose_torrc}"
 }
 
 function used_torrc_files(){
    printf '%s\n' "${#torrc_files[@]} files are used as Tor configuration files: "
-   printf '%s\n' "${torrc_files[@]}" | stcat
+   printf '%s\n' "${torrc_files[@]}" | NO_COLOR=1 stcat
 }
 
 function unknown_option_specifier(){
    for unknown_option in "$@"; do
-      stecho "The following files contain unknown option '${unknown_option}': "
+      NO_COLOR=1 stecho "The following files contain unknown option '${unknown_option}': "
 
       if [ "${#torrc_files[@]}" -eq 0 ]; then
          printf '%s\n' "(none -- no Tor configuration files were found to search)"
          continue
       fi
 
-      local matches
-      if matches="$(grep -iHnE --color -- "^([[:space:]])*${unknown_option}" "${torrc_files[@]}")"; then
-         printf '%s\n' "${matches}" | stcat
+      local matches option_regex
+      ## The option name is outside text, so match every character literally.
+      option_regex="$(printf '%s\n' "${unknown_option}" | sed 's/[^^]/[&]/g; s/\^/\\^/g')"
+      if matches="$(grep -iHnE --text -- "^([[:space:]])*${option_regex}" "${torrc_files[@]}")"; then
+         printf '%s\n' "${matches}" | NO_COLOR=1 stcat
       else
-         stecho "(none -- no files containing '${unknown_option}' were matched)"
+         NO_COLOR=1 stecho "(none -- no files containing '${unknown_option}' were matched)"
       fi
       printf '%s\n' "Please modify these files to fix the problem."
    done
@@ -163,7 +165,7 @@ function extraneous_torrc_files(){
    printf '%s\n' "|                 Extraneous Tor Configuration Files                |"
    printf '%s\n' "\\===================================================================/"
    printf '%s\n' "${#extraneous_torrc[@]} files do not end with file extension '.conf': "
-   printf '%s\n' "${extraneous_torrc[@]}" | stcat
+   printf '%s\n' "${extraneous_torrc[@]}" | NO_COLOR=1 stcat
    printf '%s\n' "These should be probably removed."
 }
 

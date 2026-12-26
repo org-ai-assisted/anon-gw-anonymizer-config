@@ -24,10 +24,10 @@ if [ -f /usr/libexec/helper-scripts/pre.bsh ]; then
 fi
 
 cmd1="journalctl --boot --no-pager --output cat -u tor.service"
-log1="$(${cmd1})" || log1=""
+log1="$(${cmd1} | NO_COLOR=1 stcat)" || log1=""
 
 cmd2="journalctl --boot --no-pager --output cat -u tor@default.service"
-log2="$(${cmd2})" || log2=""
+log2="$(${cmd2} | NO_COLOR=1 stcat)" || log2=""
 
 ## Vanguards does not exist in Trixie any longer.
 #cmd3="journalctl --boot --no-pager --output cat -u vanguards.service"
@@ -116,4 +116,4 @@ log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings --
 log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings -- "[warn] Option 'ClientOnionAuthDir' used more than once; all but the last value will be ignored.")" || true
 log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings -- "[warn] Option 'DisableNetwork' used more than once; all but the last value will be ignored.")" || true
 
-printf '%s\n' "${log_full}" | stcat
+printf '%s\n' "${log_full}"
