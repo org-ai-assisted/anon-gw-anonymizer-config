@@ -142,7 +142,7 @@ function unknown_option_specifier(){
       ## empty pattern matches all lines.
       unknown_option="${unknown_option%%$'\n'*}"
       if [ -z "${unknown_option}" ]; then
-         printf '%s\n' "Tor reported an unknown option without a name."
+         printf '%s\n' "The name of the unknown option could not be read from the message of Tor."
          continue
       fi
 
