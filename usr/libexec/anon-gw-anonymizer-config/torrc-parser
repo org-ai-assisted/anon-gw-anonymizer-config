@@ -21,6 +21,7 @@ temp_verbose_torrc=$(mktemp)
 declare -a torrc_files=()
 declare -a extraneous_torrc=()
 torrc_include_depth=0
+torrc_include_limit_reached=0
 
 function parser() {
    local abs_path
@@ -79,11 +80,19 @@ function parser() {
             fi
 
             true "Checking if the line includes '%include'..."
-            if [[ "${line}" =~ ^%include[[:space:]] ]]; then
+            ## Tor also accepts a leading '+' and any whitespace before it.
+            if [[ "${line}" =~ ^[[:space:]]*\+?%include[[:space:]] ]]; then
                true "Yes, the line includes '%include'."
-               ## Same limit as Tor, which refuses deeper nesting such as a loop.
-               if [ "${torrc_include_depth}" -ge 31 ]; then
-                  printf '%s\n' "ERROR: too many nested '%include' options in '${abs_path}'"
+               ## Tor rejects the whole configuration at this depth. Follow no
+               ## further include at all: a file that includes itself twice would
+               ## otherwise double the work at each level.
+               if [ "${torrc_include_depth}" -ge 30 ]; then
+                  if [ "${torrc_include_limit_reached}" = "0" ]; then
+                     printf '%s\n' "ERROR: too many nested '%include' options in '${abs_path}'"
+                  fi
+                  torrc_include_limit_reached=1
+               fi
+               if [ "${torrc_include_limit_reached}" = "1" ]; then
                   continue
                fi
                local second_word
