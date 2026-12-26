@@ -18,13 +18,14 @@ set -o pipefail
 set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
+export LC_ALL=C
 
-cat /etc/motd || true
+stcat /etc/motd || true
 
-leaprun restart-tor || true
+leaprun restart-tor | stcat || true
 
 tor_status_exit_code=0
-leaprun tor-status || tor_status_exit_code="$?"
+leaprun tor-status | stcat || tor_status_exit_code="$?"
 
 true "${tor_status_exit_code}"
 

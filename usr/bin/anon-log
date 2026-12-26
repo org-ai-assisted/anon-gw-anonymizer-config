@@ -17,6 +17,7 @@ set -o pipefail
 set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
+export LC_ALL=C
 
 if [ -f /usr/libexec/helper-scripts/pre.bsh ]; then
   source /usr/libexec/helper-scripts/pre.bsh
@@ -115,4 +116,4 @@ log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings --
 log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings -- "[warn] Option 'ClientOnionAuthDir' used more than once; all but the last value will be ignored.")" || true
 log_full="$(printf '%s\n' "${log_full}" | grep --invert-match --fixed-strings -- "[warn] Option 'DisableNetwork' used more than once; all but the last value will be ignored.")" || true
 
-printf '%s\n' "${log_full}"
+printf '%s\n' "${log_full}" | stcat
