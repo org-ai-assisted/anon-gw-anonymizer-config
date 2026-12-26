@@ -138,6 +138,14 @@ function used_torrc_files(){
 
 function unknown_option_specifier(){
    for unknown_option in "$@"; do
+      ## grep reads every line of a pattern as a pattern of its own, and an
+      ## empty pattern matches all lines.
+      unknown_option="${unknown_option%%$'\n'*}"
+      if [ -z "${unknown_option}" ]; then
+         printf '%s\n' "Tor reported an unknown option without a name."
+         continue
+      fi
+
       NO_COLOR=1 stecho "The following files contain unknown option '${unknown_option}': "
 
       if [ "${#torrc_files[@]}" -eq 0 ]; then
