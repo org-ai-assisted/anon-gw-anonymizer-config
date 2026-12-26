@@ -20,6 +20,7 @@ temp_verbose_torrc=$(mktemp)
 
 declare -a torrc_files=()
 declare -a extraneous_torrc=()
+torrc_include_depth=0
 
 function parser() {
    local abs_path
@@ -78,15 +79,22 @@ function parser() {
             fi
 
             true "Checking if the line includes '%include'..."
-            if printf '%s\n' "${line}" | grep -- "%include" &>/dev/null ; then
+            if [[ "${line}" =~ ^%include[[:space:]] ]]; then
                true "Yes, the line includes '%include'."
+               ## Same limit as Tor, which refuses deeper nesting such as a loop.
+               if [ "${torrc_include_depth}" -ge 31 ]; then
+                  printf '%s\n' "ERROR: too many nested '%include' options in '${abs_path}'"
+                  continue
+               fi
                local second_word
                second_word="$(printf '%s\n' "${line}" | awk '{print $2;}')"
                ## Do not quote because /etc/torrc.d/*.conf needs to be expanded.
                ## '${second_word}' is DELIBERATELY UNQUOTED. A torrc
                ## '%include /etc/torrc.d/*.conf' puts a glob here.
+               torrc_include_depth=$(( torrc_include_depth + 1 ))
                # shellcheck disable=SC2086
                parser ${second_word}
+               torrc_include_depth=$(( torrc_include_depth - 1 ))
             else
                true "No, the line does not include '%include'."
             fi
@@ -97,7 +105,7 @@ function parser() {
          local fso
          while IFS= read -r -d '' fso ; do
             if [ -d "${fso}" ]; then
-               printf '%s\n' "===> Ignoring subfolder: ${abs_path} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+               printf '%s\n' "===> Ignoring subfolder: ${fso} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
                continue
             fi
             parser "${fso}"
@@ -142,7 +150,7 @@ function extraneous_torrc_files(){
    printf '%s\n' "/===================================================================\\"
    printf '%s\n' "|                 Extraneous Tor Configuration Files                |"
    printf '%s\n' "\\===================================================================/"
-   printf '%s\n' "${#extraneous_torrc[@]} files are do not end with file extension '.conf': "
+   printf '%s\n' "${#extraneous_torrc[@]} files do not end with file extension '.conf': "
    printf '%s\n' "${extraneous_torrc[@]}"
    printf '%s\n' "These should be probably removed."
 }
