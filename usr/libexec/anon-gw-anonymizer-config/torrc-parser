@@ -32,10 +32,17 @@ function parser() {
          base_name="${abs_path##*/}"
          file_extension="${base_name##*.}"
 
+         ## Tor does not open a file of size 0. That includes files in /proc, which
+         ## can have content.
+         if [ ! -s "${abs_path}" ]; then
+            printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+            continue
+         fi
+
          ## Tor rejects the whole configuration at this depth. Follow no further
          ## include at all: a file that includes itself twice would otherwise
-         ## double the work at each level. Tor skips an empty file.
-         if [ "${torrc_include_depth}" -gt 30 ] && [ -s "${abs_path}" ]; then
+         ## double the work at each level.
+         if [ "${torrc_include_depth}" -gt 30 ]; then
             if [ "${torrc_include_limit_reached}" = "0" ]; then
                NO_COLOR=1 stecho "ERROR: too many nested '%include' options, not reading '${abs_path}'"
             fi
