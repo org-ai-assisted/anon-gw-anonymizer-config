@@ -38,6 +38,17 @@ function parser() {
             continue
          fi
 
+         ## Tor rejects the whole configuration at this depth. Follow no further
+         ## include at all: a file that includes itself twice would otherwise
+         ## double the work at each level.
+         if [ "${torrc_include_depth}" -gt 30 ]; then
+            if [ "${torrc_include_limit_reached}" = "0" ]; then
+               NO_COLOR=1 stecho "ERROR: too many nested '%include' options, not reading '${abs_path}'"
+            fi
+            torrc_include_limit_reached=1
+            continue
+         fi
+
          if [ "${abs_path}" = "/usr/share/tor/tor-service-defaults-torrc" ]; then
             true "good: ${abs_path}"
          elif [ "${abs_path}" = "/usr/share/tor/tor-service-defaults-torrc.anondist" ]; then
@@ -83,15 +94,6 @@ function parser() {
             ## Tor also accepts a leading '+' and any whitespace before it.
             if [[ "${line}" =~ ^[[:space:]]*\+?%include[[:space:]] ]]; then
                true "Yes, the line includes '%include'."
-               ## Tor rejects the whole configuration at this depth. Follow no
-               ## further include at all: a file that includes itself twice would
-               ## otherwise double the work at each level.
-               if [ "${torrc_include_depth}" -ge 30 ]; then
-                  if [ "${torrc_include_limit_reached}" = "0" ]; then
-                     NO_COLOR=1 stecho "ERROR: too many nested '%include' options in '${abs_path}'"
-                  fi
-                  torrc_include_limit_reached=1
-               fi
                if [ "${torrc_include_limit_reached}" = "1" ]; then
                   continue
                fi
