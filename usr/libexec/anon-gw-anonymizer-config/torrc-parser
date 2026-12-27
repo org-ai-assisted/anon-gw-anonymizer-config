@@ -28,25 +28,19 @@ function parser() {
    for abs_path in "$@"; do
       true "abs_path: '${abs_path}'"
       if [[ -f "${abs_path}" ]]; then
-         local base_name first_character file_extension
+         local base_name file_extension
          base_name="${abs_path##*/}"
-         first_character=${base_name:0:1}
          file_extension="${base_name##*.}"
-
-         if [ "${first_character}" = "." ]; then
-            printf '%s\n' "===> Ignoring file name starting with '.': ${abs_path} (Quote Tor manual: 'Files starting with a dot are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
-            continue
-         fi
 
          ## Tor rejects the whole configuration at this depth. Follow no further
          ## include at all: a file that includes itself twice would otherwise
-         ## double the work at each level.
-         if [ "${torrc_include_depth}" -gt 30 ]; then
+         ## double the work at each level. Tor skips an empty file.
+         if [ "${torrc_include_depth}" -gt 30 ] && [ -s "${abs_path}" ]; then
             if [ "${torrc_include_limit_reached}" = "0" ]; then
                NO_COLOR=1 stecho "ERROR: too many nested '%include' options, not reading '${abs_path}'"
             fi
             torrc_include_limit_reached=1
-            continue
+            return 0
          fi
 
          if [ "${abs_path}" = "/usr/share/tor/tor-service-defaults-torrc" ]; then
@@ -117,6 +111,11 @@ function parser() {
          while IFS= read -r -d '' fso ; do
             if [ -d "${fso}" ]; then
                printf '%s\n' "===> Ignoring subfolder: ${fso} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+               continue
+            fi
+            ## Only here: Tor reads such a file if an '%include' names it.
+            if [[ "${fso##*/}" = .* ]]; then
+               printf '%s\n' "===> Ignoring file name starting with '.': ${fso} (Quote Tor manual: 'Files starting with a dot are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
                continue
             fi
             parser "${fso}"
