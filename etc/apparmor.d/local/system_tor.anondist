@@ -23,6 +23,7 @@
   ## Anonymity Distributions
   /etc/hosts.anondist r,
   /etc/resolv.conf.anondist r,
+  /etc/hosts.whonix r,
   /etc/resolv.conf.whonix r,
   /run/tor r,
   /run/tor/log rwk,
@@ -56,5 +57,9 @@
   ## snowflake
   ## Nowadays already done in upstream /etc/apparmor.d/abstractions/tor file.
   #/usr/bin/snowflake-client ix,
+
+  ## lyrebird
+  ## The Go runtime looks up its CPU limit. Works without.
+  deny @{PROC}/@{pid}/cgroup r,
 
 ## End Tor Local AppArmor Profile for Anonymity Distributions
