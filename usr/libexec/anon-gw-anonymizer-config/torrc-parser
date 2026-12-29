@@ -20,20 +20,34 @@ temp_verbose_torrc=$(mktemp)
 
 declare -a torrc_files=()
 declare -a extraneous_torrc=()
+torrc_include_depth=0
+torrc_include_limit_reached=0
 
 function parser() {
    local abs_path
    for abs_path in "$@"; do
       true "abs_path: '${abs_path}'"
       if [[ -f "${abs_path}" ]]; then
-         local base_name first_character file_extension
+         local base_name file_extension
          base_name="${abs_path##*/}"
-         first_character=${base_name:0:1}
          file_extension="${base_name##*.}"
 
-         if [ "${first_character}" = "." ]; then
-            printf '%s\n' "===> Ignoring file name starting with '.': ${abs_path} (Quote Tor manual: 'Files starting with a dot are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+         ## Tor does not open a file of size 0. That includes files in /proc, which
+         ## can have content.
+         if [ ! -s "${abs_path}" ]; then
+            printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
             continue
+         fi
+
+         ## Tor rejects the whole configuration at this depth. Follow no further
+         ## include at all: a file that includes itself twice would otherwise
+         ## double the work at each level.
+         if [ "${torrc_include_depth}" -gt 30 ]; then
+            if [ "${torrc_include_limit_reached}" = "0" ]; then
+               NO_COLOR=1 stecho "ERROR: too many nested '%include' options, not reading '${abs_path}'"
+            fi
+            torrc_include_limit_reached=1
+            return 0
          fi
 
          if [ "${abs_path}" = "/usr/share/tor/tor-service-defaults-torrc" ]; then
@@ -78,15 +92,21 @@ function parser() {
             fi
 
             true "Checking if the line includes '%include'..."
-            if printf '%s\n' "${line}" | grep -- "%include" &>/dev/null ; then
+            ## Tor also accepts a leading '+' and any whitespace before it.
+            if [[ "${line}" =~ ^[[:space:]]*\+?%include[[:space:]] ]]; then
                true "Yes, the line includes '%include'."
+               if [ "${torrc_include_limit_reached}" = "1" ]; then
+                  continue
+               fi
                local second_word
                second_word="$(printf '%s\n' "${line}" | awk '{print $2;}')"
                ## Do not quote because /etc/torrc.d/*.conf needs to be expanded.
                ## '${second_word}' is DELIBERATELY UNQUOTED. A torrc
                ## '%include /etc/torrc.d/*.conf' puts a glob here.
+               torrc_include_depth=$(( torrc_include_depth + 1 ))
                # shellcheck disable=SC2086
                parser ${second_word}
+               torrc_include_depth=$(( torrc_include_depth - 1 ))
             else
                true "No, the line does not include '%include'."
             fi
@@ -97,39 +117,57 @@ function parser() {
          local fso
          while IFS= read -r -d '' fso ; do
             if [ -d "${fso}" ]; then
-               printf '%s\n' "===> Ignoring subfolder: ${abs_path} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+               printf '%s\n' "===> Ignoring subfolder: ${fso} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+               continue
+            fi
+            ## Only here: Tor reads such a file if an '%include' names it.
+            if [[ "${fso##*/}" = .* ]]; then
+               printf '%s\n' "===> Ignoring file name starting with '.': ${fso} (Quote Tor manual: 'Files starting with a dot are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
                continue
             fi
             parser "${fso}"
          done < <(find "${abs_path}" -mindepth 1 -maxdepth 1 -print0 | sort -z -g)
          printf '%s\n' "===> Done parsing folder : ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
       else
-         printf '%s\n' "ERROR: invalid file system object (fso) (abs_path): '${abs_path}'"
+         NO_COLOR=1 stecho "ERROR: invalid file system object (fso) (abs_path): '${abs_path}'"
       fi
    done
 }
 
 function parsing_order_verbose(){
    printf '%s\n' "The Tor configuration files are parsed in such order: "
-   cat -- "${temp_verbose_torrc}"
+   NO_COLOR=1 stcat -- "${temp_verbose_torrc}"
 }
 
 function used_torrc_files(){
    printf '%s\n' "${#torrc_files[@]} files are used as Tor configuration files: "
-   printf '%s\n' "${torrc_files[@]}"
+   printf '%s\n' "${torrc_files[@]}" | NO_COLOR=1 stcat
 }
 
 function unknown_option_specifier(){
    for unknown_option in "$@"; do
-      printf '%s\n' "The following files contain unknown option '${unknown_option}': "
+      ## grep reads every line of a pattern as a pattern of its own, and an
+      ## empty pattern matches all lines.
+      unknown_option="${unknown_option%%$'\n'*}"
+      if [ -z "${unknown_option}" ]; then
+         printf '%s\n' "The name of the unknown option could not be read from the message of Tor."
+         continue
+      fi
+
+      NO_COLOR=1 stecho "The following files contain unknown option '${unknown_option}': "
 
       if [ "${#torrc_files[@]}" -eq 0 ]; then
          printf '%s\n' "(none -- no Tor configuration files were found to search)"
          continue
       fi
 
-      if ! grep -iHnE --color -- "^([[:space:]])*${unknown_option}" "${torrc_files[@]}" ; then
-         printf '%s\n' "(none -- no files containing '${unknown_option}' were matched)"
+      local matches option_regex
+      ## The option name is outside text, so match every character literally.
+      option_regex="$(printf '%s\n' "${unknown_option}" | sed 's/[^^]/[&]/g; s/\^/\\^/g')"
+      if matches="$(grep -iHnE --text -- "^([[:space:]])*${option_regex}" "${torrc_files[@]}")"; then
+         printf '%s\n' "${matches}" | NO_COLOR=1 stcat
+      else
+         NO_COLOR=1 stecho "(none -- no files containing '${unknown_option}' were matched)"
       fi
       printf '%s\n' "Please modify these files to fix the problem."
    done
@@ -142,8 +180,8 @@ function extraneous_torrc_files(){
    printf '%s\n' "/===================================================================\\"
    printf '%s\n' "|                 Extraneous Tor Configuration Files                |"
    printf '%s\n' "\\===================================================================/"
-   printf '%s\n' "${#extraneous_torrc[@]} files are do not end with file extension '.conf': "
-   printf '%s\n' "${extraneous_torrc[@]}"
+   printf '%s\n' "${#extraneous_torrc[@]} files do not end with file extension '.conf': "
+   printf '%s\n' "${extraneous_torrc[@]}" | NO_COLOR=1 stcat
    printf '%s\n' "These should be probably removed."
 }
 
