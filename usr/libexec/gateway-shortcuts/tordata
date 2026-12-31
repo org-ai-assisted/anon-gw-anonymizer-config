@@ -9,7 +9,7 @@
 #### gateway_only yes
 #### description
 ## wrapper to open folder <code>/var/lib/tor</code> in default file manager
-## using graphical sudo.
+## with administrative rights.
 #### meta end
 
 ## style-ok: R-010 -- no 'export LC_ALL=C': the file manager would inherit it.
@@ -25,12 +25,9 @@ shopt -s shift_verbose
 source /usr/libexec/helper-scripts/use_sudo.sh
 sudo_error_exit_if_unavailable cli
 
-open_command=( env XDG_CURRENT_DESKTOP=X-Generic xdg-open /var/lib/tor )
-
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  ## lxqt-sudo drops XDG_RUNTIME_DIR, so root cannot find the compositor.
-  ## pcmanfm-qt exits without a window if there is no D-Bus session.
-  gsudo-wl dbus-run-session -- "${open_command[@]}"
+  ## Only the file access runs as root (gvfs, polkit), not the file manager.
+  pcmanfm-qt admin:///var/lib/tor
 else
-  lxqt-sudo "${open_command[@]}"
+  lxqt-sudo env XDG_CURRENT_DESKTOP=X-Generic xdg-open /var/lib/tor
 fi
