@@ -12,6 +12,8 @@
 ## using graphical sudo.
 #### meta end
 
+## style-ok: R-010 -- no 'export LC_ALL=C': the file manager would inherit it.
+
 set -x
 set -o errexit
 set -o nounset
@@ -20,11 +22,15 @@ set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
 
-## https://bugzilla.xfce.org/show_bug.cgi?id=15282
-## https://github.com/lxqt/lxqt-sudo/issues/114
-## TODO: native Wayland support
-
 source /usr/libexec/helper-scripts/use_sudo.sh
-sudo_error_exit_if_unavailable
+sudo_error_exit_if_unavailable cli
 
-lxqt-sudo env XDG_CURRENT_DESKTOP=X-Generic xdg-open /var/lib/tor
+open_command=( env XDG_CURRENT_DESKTOP=X-Generic xdg-open /var/lib/tor )
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  ## lxqt-sudo drops XDG_RUNTIME_DIR, so root cannot find the compositor.
+  ## pcmanfm-qt exits without a window if there is no D-Bus session.
+  gsudo-wl dbus-run-session -- "${open_command[@]}"
+else
+  lxqt-sudo "${open_command[@]}"
+fi
