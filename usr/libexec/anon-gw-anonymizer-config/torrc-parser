@@ -21,7 +21,7 @@ temp_verbose_torrc=$(mktemp)
 declare -a torrc_files=()
 declare -a extraneous_torrc=()
 torrc_include_depth=0
-torrc_include_limit_reached=0
+torrc_include_limit_reached='false'
 
 function parser() {
    local abs_path
@@ -32,21 +32,18 @@ function parser() {
          base_name="${abs_path##*/}"
          file_extension="${base_name##*.}"
 
-         ## Tor does not open a file of size 0. That includes files in /proc, which
-         ## can have content.
          if [ ! -s "${abs_path}" ]; then
             printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
             continue
          fi
 
-         ## Tor rejects the whole configuration at this depth. Follow no further
-         ## include at all: a file that includes itself twice would otherwise
-         ## double the work at each level.
          if [ "${torrc_include_depth}" -gt 30 ]; then
-            if [ "${torrc_include_limit_reached}" = "0" ]; then
+            if [ "${torrc_include_limit_reached}" = 'false' ]; then
                NO_COLOR=1 stecho "ERROR: too many nested '%include' options, not reading '${abs_path}'"
             fi
-            torrc_include_limit_reached=1
+            ## Tor will bail out entirely if this limit is hit, so immediately
+            ## stop everything at this point.
+            torrc_include_limit_reached='true'
             return 0
          fi
 
@@ -95,12 +92,11 @@ function parser() {
             ## Tor also accepts a leading '+' and any whitespace before it.
             if [[ "${line}" =~ ^[[:space:]]*\+?%include[[:space:]] ]]; then
                true "Yes, the line includes '%include'."
-               if [ "${torrc_include_limit_reached}" = "1" ]; then
+               if [ "${torrc_include_limit_reached}" = 'true' ]; then
                   continue
                fi
                local second_word
                second_word="$(printf '%s\n' "${line}" | awk '{print $2;}')"
-               ## Do not quote because /etc/torrc.d/*.conf needs to be expanded.
                ## '${second_word}' is DELIBERATELY UNQUOTED. A torrc
                ## '%include /etc/torrc.d/*.conf' puts a glob here.
                torrc_include_depth=$(( torrc_include_depth + 1 ))
@@ -120,7 +116,6 @@ function parser() {
                printf '%s\n' "===> Ignoring subfolder: ${fso} (Quote Tor manual: 'Files on subfolders are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
                continue
             fi
-            ## Only here: Tor reads such a file if an '%include' names it.
             if [[ "${fso##*/}" = .* ]]; then
                printf '%s\n' "===> Ignoring file name starting with '.': ${fso} (Quote Tor manual: 'Files starting with a dot are ignored.')" | tee -a -- "${temp_verbose_torrc}" >/dev/null
                continue
