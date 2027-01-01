@@ -26,20 +26,24 @@ torrc_include_limit_reached='false'
 function parser() {
    local abs_path
    for abs_path in "$@"; do
+      ## 'find' and 'grep' would read a name such as '-delete' or '-' as an option or stdin.
+      if [[ "${abs_path}" = -* ]]; then
+         abs_path="./${abs_path}"
+      fi
       true "abs_path: '${abs_path}'"
       if [[ -f "${abs_path}" ]]; then
          local base_name file_extension
          base_name="${abs_path##*/}"
          file_extension="${base_name##*.}"
 
-         ## Tor is checked as root, this report runs as the user.
-         if [ ! -r "${abs_path}" ]; then
-            NO_COLOR=1 stecho "ERROR: no permission to read '${abs_path}', not searched"
+         if [ ! -s "${abs_path}" ]; then
+            printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
             continue
          fi
 
-         if [ ! -s "${abs_path}" ]; then
-            printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
+         ## Tor is checked as root, this report runs as the user.
+         if [ ! -r "${abs_path}" ]; then
+            NO_COLOR=1 stecho "ERROR: no permission to read '${abs_path}', not searched"
             continue
          fi
 
@@ -71,7 +75,8 @@ function parser() {
          printf '%s\n' "===> Start parsing file ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
          torrc_files+=("${abs_path}")
 
-         while read -r line ; do
+         ## The last line can be without a line break.
+         while read -r line || [ -n "${line}" ]; do
             true "line: '${line}'"
             if [ "${line}" = "" ]; then
                ## show empty lines only when $VERY_VERBOSE is "1"
@@ -102,6 +107,8 @@ function parser() {
                   continue
                fi
                local second_word
+               ## Simple names only. A quoted name or one with a comment attached ends in
+               ## the 'invalid file system object' error below.
                second_word="$(printf '%s\n' "${line}" | awk '{print $2;}')"
                ## '${second_word}' is DELIBERATELY UNQUOTED. A torrc
                ## '%include /etc/torrc.d/*.conf' puts a glob here.
@@ -115,6 +122,10 @@ function parser() {
          done < "${abs_path}"
          printf '%s\n' "===> Done parsing file ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
       elif [[ -d "${abs_path}" ]]; then
+         if [ ! -r "${abs_path}" ] || [ ! -x "${abs_path}" ]; then
+            NO_COLOR=1 stecho "ERROR: no permission to read folder '${abs_path}', not searched"
+            continue
+         fi
          printf '%s\n' "===> Start parsing folder: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
          local fso
          while IFS= read -r -d '' fso ; do
@@ -164,8 +175,9 @@ function unknown_option_specifier(){
 
       local matches option_regex
       ## The option name is outside text, so match every character literally.
+      ## Tor reports the name without a leading '+' or '/'.
       option_regex="$(printf '%s\n' "${unknown_option}" | sed 's/[^^]/[&]/g; s/\^/\\^/g')"
-      if matches="$(grep -iHnE --text -- "^([[:space:]])*${option_regex}" "${torrc_files[@]}")"; then
+      if matches="$(grep -iHnE --text -- "^[[:space:]]*[+/]?${option_regex}([[:space:]]|\$)" "${torrc_files[@]}")"; then
          printf '%s\n' "${matches}" | NO_COLOR=1 stcat
       else
          NO_COLOR=1 stecho "(none -- no files containing '${unknown_option}' were matched)"
