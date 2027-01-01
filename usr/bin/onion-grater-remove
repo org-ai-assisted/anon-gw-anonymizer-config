@@ -55,14 +55,14 @@ removed=""
 
 profile_file_target="/usr/local/etc/onion-grater-merger.d/${profile_name}.yml"
 
-## '-L' matches a symlink whose target is gone, '-f' does not.
-if [ -f "${profile_file_target}" ] || [ -L "${profile_file_target}" ]; then
+if [ -f "${profile_file_target}" ]; then
    if unlink "${profile_file_target}" &>/dev/null ; then
       removed=true
       printf '%s\n' "OK: Removed profile_file_target: '${profile_file_target}'."
    fi
 else
-   for file_name in "/usr/local/etc/onion-grater-merger.d/"*"_${profile_name}.yml" ; do
+   ## The exact name can be a dangling symlink, which '-f' does not match.
+   for file_name in "${profile_file_target}" "/usr/local/etc/onion-grater-merger.d/"*"_${profile_name}.yml" ; do
       profile_file_target="${file_name}"
       if unlink "${profile_file_target}" &>/dev/null ; then
          removed=true
