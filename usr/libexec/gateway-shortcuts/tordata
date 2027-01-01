@@ -26,8 +26,14 @@ source /usr/libexec/helper-scripts/use_sudo.sh
 sudo_error_exit_if_unavailable cli
 
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  ## Only the file access runs as root (gvfs, polkit), not the file manager.
-  pcmanfm-qt admin:///var/lib/tor
+  ## Not 'pcmanfm-qt admin:///var/lib/tor': there, only the file manager reads the
+  ## folder with root rights. An application that it starts has user rights. A
+  ## double-click on a file that only root can read, such as the 'hostname' of an
+  ## onion service, shows an empty editor.
+  ## With gsudo-wl, the file manager and the applications that it starts run as root.
+  ##
+  ## Not lxqt-sudo: it drops XDG_RUNTIME_DIR, so root cannot find the compositor.
+  gsudo-wl pcmanfm-qt /var/lib/tor
 else
   lxqt-sudo env XDG_CURRENT_DESKTOP=X-Generic xdg-open /var/lib/tor
 fi
