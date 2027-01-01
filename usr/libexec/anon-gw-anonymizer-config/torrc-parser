@@ -26,8 +26,9 @@ torrc_include_limit_reached='false'
 function parser() {
    local abs_path
    for abs_path in "$@"; do
-      ## 'find' and 'grep' would read a name such as '-delete' or '-' as an option or stdin.
-      if [[ "${abs_path}" = -* ]]; then
+      ## 'find' and 'grep' would read a relative name such as '-delete', '!' or '-' as
+      ## an option, an operator or stdin.
+      if [[ "${abs_path}" = [!/.]* ]]; then
          abs_path="./${abs_path}"
       fi
       true "abs_path: '${abs_path}'"
@@ -175,9 +176,10 @@ function unknown_option_specifier(){
 
       local matches option_regex
       ## The option name is outside text, so match every character literally.
-      ## Tor reports the name without a leading '+' or '/'.
+      ## Tor reports the name without a leading '+' or '/'. In the file, a comment or a
+      ## line continuation can follow the name directly.
       option_regex="$(printf '%s\n' "${unknown_option}" | sed 's/[^^]/[&]/g; s/\^/\\^/g')"
-      if matches="$(grep -iHnE --text -- "^[[:space:]]*[+/]?${option_regex}([[:space:]]|\$)" "${torrc_files[@]}")"; then
+      if matches="$(grep -iHnE --text -- "^[[:space:]]*[+/]?${option_regex}([[:space:]#\\]|\$)" "${torrc_files[@]}")"; then
          printf '%s\n' "${matches}" | NO_COLOR=1 stcat
       else
          NO_COLOR=1 stecho "(none -- no files containing '${unknown_option}' were matched)"
