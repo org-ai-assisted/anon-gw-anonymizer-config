@@ -8,7 +8,8 @@
 #### category tor
 #### gateway_only yes
 #### description
-## TODO
+## Adds a clearnet DNS server to <code>/etc/resolv.conf</code>, or removes it again.
+## Used by <code>tor-control-panel</code>.
 #### meta end
 
 ## $1 is either:
