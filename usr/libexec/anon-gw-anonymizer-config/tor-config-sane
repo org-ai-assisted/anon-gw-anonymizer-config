@@ -29,6 +29,7 @@ set -o pipefail
 set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
+export LC_ALL=C
 
 exit_code=0
 
@@ -45,7 +46,7 @@ qubes_replace_ips_maybe() {
     return 0
   fi
   true "$0: INFO: Not running inside Qubes Template. Running Qubes replace-ips..."
-  ## XXX: Duplicated in 'qubes-whonix-postinit.service'.
+  ## Whonix-Gateway only. On Whonix-Workstation, 'qubes-whonix-postinit.service' does this.
   ## Replace IP addresses in known configuration files / scripts with the
   ## currently discovered IP addresses.
   if ! /usr/lib/qubes-whonix/replace-ips ; then
