@@ -6,9 +6,6 @@
 #### category tor-control
 #### description
 ## Whonix onion-grater default configuration file.
-##
-## TODO: would be cleaner to split this file and to move snippets to covered
-## applications sdwdate, systemcheck and tb-starter.
 #### meta end
 
 ---
