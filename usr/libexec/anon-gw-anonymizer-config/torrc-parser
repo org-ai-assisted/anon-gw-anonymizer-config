@@ -32,6 +32,12 @@ function parser() {
          base_name="${abs_path##*/}"
          file_extension="${base_name##*.}"
 
+         ## Tor is checked as root, this report runs as the user.
+         if [ ! -r "${abs_path}" ]; then
+            NO_COLOR=1 stecho "ERROR: no permission to read '${abs_path}', not searched"
+            continue
+         fi
+
          if [ ! -s "${abs_path}" ]; then
             printf '%s\n' "===> Ignoring empty file: ${abs_path}" | tee -a -- "${temp_verbose_torrc}" >/dev/null
             continue
